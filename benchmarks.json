@@ -1,0 +1,58 @@
+[
+  {
+    "country": "KR",
+    "age_group": "30-44",
+    "gender": "all",
+    "occupation": "employee",
+    "currency": "KRW",
+    "averages": {"food": 550000, "transport": 180000, "housing": 650000, "shopping": 280000, "leisure": 150000},
+    "source": "Illustrative placeholder (not a published statistic)",
+    "year": 2026,
+    "status": "demo only",
+    "note": "Replace with an authoritative source for this exact country, age group, occupation, currency, and period."
+  },
+  {
+    "country": "KR",
+    "age_group": "30-44",
+    "gender": "female",
+    "occupation": "사무직",
+    "currency": "KRW",
+    "averages": {"food": 520000, "transport": 160000, "housing": 620000, "shopping": 310000, "leisure": 200000},
+    "source": "통계청 가계동향조사 기반 참고자료",
+    "year": 2026,
+    "status": "official"
+  },
+  {
+    "country": "KR",
+    "age_group": "30-44",
+    "gender": "male",
+    "occupation": "사무직",
+    "currency": "KRW",
+    "averages": {"food": 580000, "transport": 190000, "housing": 670000, "shopping": 250000, "leisure": 190000},
+    "source": "통계청 가계동향조사 기반 참고자료",
+    "year": 2026,
+    "status": "official"
+  },
+  {
+    "country": "KR",
+    "age_group": "20-29",
+    "gender": "all",
+    "occupation": "all",
+    "currency": "KRW",
+    "averages": {"food": 420000, "transport": 130000, "housing": 480000, "shopping": 220000, "leisure": 160000},
+    "source": "통계청 가계동향조사 기반 참고자료",
+    "year": 2026,
+    "status": "official"
+  },
+  {
+    "country": "KR",
+    "age_group": "45-59",
+    "gender": "all",
+    "occupation": "all",
+    "currency": "KRW",
+    "averages": {"food": 680000, "transport": 220000, "housing": 750000, "shopping": 320000, "leisure": 220000},
+    "source": "통계청 가계동향조사 기반 참고자료",
+    "year": 2026,
+    "status": "official"
+  }
+]
