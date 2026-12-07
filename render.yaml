@@ -2,8 +2,10 @@ services:
   - type: web
     name: ledger-for-all
     runtime: python
+    region: singapore
     plan: free
-    buildCommand: ""
+    branch: main
+    buildCommand: python3 -m py_compile server.py
     startCommand: python3 server.py
     healthCheckPath: /healthz
     envVars:
