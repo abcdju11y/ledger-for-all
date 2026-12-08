@@ -8,6 +8,34 @@ import urllib.error
 import server
 
 
+class AdminPointsTests(unittest.TestCase):
+    def test_admin_can_grant_points_with_compare_and_swap(self):
+        user={'id':4,'points':250}
+        calls=[]
+        def fake_db(table,method='GET',query=None,payload=None,prefer='return=representation'):
+            calls.append((method,query,payload))
+            if method=='GET':return [{'id':4,'points':user['points']}] if query.get('id')=='eq.4' else []
+            if query.get('points')!=f"eq.{user['points']}":return []
+            user['points']=payload['points']
+            return [{'id':4,'points':user['points']}]
+        with patch.object(server,'db',side_effect=fake_db):
+            result=server.grant_user_points({'role':'admin'},4,100000)
+        self.assertEqual(result,{'user_id':4,'points':100250,'granted':100000})
+        self.assertEqual(calls[1][1],{'id':'eq.4','points':'eq.250'})
+
+    def test_non_admin_cannot_grant_points(self):
+        with self.assertRaises(PermissionError):server.grant_user_points({'role':'user'},4,100)
+
+    def test_grant_rejects_non_integer_and_out_of_range_amounts(self):
+        for amount in (0,-1,1.5,True,1_000_001):
+            with self.subTest(amount=amount),self.assertRaises(ValueError):
+                server.grant_user_points({'role':'admin'},4,amount)
+
+    def test_grant_rejects_a_missing_target(self):
+        with patch.object(server,'db',return_value=[]),self.assertRaises(LookupError):
+            server.grant_user_points({'role':'admin'},999,100)
+
+
 class RecordExpenseComparisonTests(unittest.TestCase):
     def setUp(self):
         self.user = {

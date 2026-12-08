@@ -21,7 +21,9 @@ const appState = {
   },
 };
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
+  const pageState = JSON.parse(JSON.stringify(appState));
+  if (testInfo.title === 'admin can grant points to a selected user') pageState.is_admin = true;
   page.on('console', message => {
     if (message.type() === 'error' || message.type() === 'warning') writeTestLog('browser.console', { type: message.type(), message: message.text().slice(0, 300) });
   });
@@ -41,6 +43,8 @@ test.beforeEach(async ({ page }) => {
   await page.addStyleTag({ path: path.resolve(__dirname, '../../web/world.css') });
   await page.evaluate(initialState => {
     let expenseRecorded = null;
+    window.__adminUsers = [{id:2,username:'neighbor',name:'이웃',role:'user',points:200,country:'KR',age_group:'30-44',gender:'female',occupation:'employee',currency:'KRW'}];
+    window.__adminPointRequests = [];
     window.__lastChat = null;
     window.__worldChoices = [];
     window.__chatRequests = [];
@@ -64,6 +68,14 @@ test.beforeEach(async ({ page }) => {
         window.__worldChoices.push(selection);
         initialState.settings[`${selection.kind}_choices`] = { ...(initialState.settings[`${selection.kind}_choices`] || {}), [selection.category]: selection.choice };
         return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url === '/api/admin-data') return new Response(JSON.stringify({requests:[],sessions:[],users:window.__adminUsers}), {status:200,headers:{'Content-Type':'application/json'}});
+      if (url === '/api/admin-points') {
+        const grant=JSON.parse(options.body);window.__adminPointRequests.push(grant);
+        const user=window.__adminUsers.find(item=>item.id===grant.user_id);
+        if(!user)return new Response(JSON.stringify({error:'사용자 계정을 찾을 수 없습니다.'}),{status:404});
+        user.points+=grant.amount;
+        return new Response(JSON.stringify({ok:true,user_id:user.id,points:user.points,granted:grant.amount}),{status:200,headers:{'Content-Type':'application/json'}});
       }
       if (url === '/api/chat') {
         window.__lastChat = JSON.parse(options.body);
@@ -97,7 +109,7 @@ test.beforeEach(async ({ page }) => {
       }
       throw new Error(`Unexpected request: ${url}`);
     };
-  }, appState);
+  }, pageState);
   await page.addScriptTag({ path: path.resolve(__dirname, '../../web/app.js') });
 });
 
@@ -219,10 +231,23 @@ test('farm and house expansion menus offer the requested choices and render imag
   await expect(page.locator('#outdoor-world')).toHaveAttribute('data-region', '별빛 해변');
   const beachBackground = await page.locator('#outdoor-world').evaluate(el => getComputedStyle(el).backgroundImage);
   expect(beachBackground).toContain('rgb(167, 229, 242)');
+  const regionBackgrounds = new Set([beachBackground]);
+  for (const [icon, region] of [['🏔️','구름 산골'],['🌸','벚꽃 언덕'],['🌿','에메랄드 숲']]) {
+    await page.locator('[data-upgrade="farm"]').click();
+    await page.getByRole('button', {name:new RegExp(`${icon} ${region}`)}).click();
+    await expect(page.locator('#outdoor-world')).toHaveAttribute('data-region',region);
+    regionBackgrounds.add(await page.locator('#outdoor-world').evaluate(el=>getComputedStyle(el).backgroundImage));
+  }
+  expect(regionBackgrounds.size).toBe(4);
   await expect(page.locator('#expansion-dialog')).toBeHidden();
+  await page.locator('[data-upgrade="farm"]').click();
+  await page.getByRole('button', { name: /🥕 당근밭/ }).click();
+  await expect(page.locator('#farm-crops')).toHaveText('🥕');
   await page.locator('[data-upgrade="farm"]').click();
   await page.getByRole('button', { name: /🦙 알파카/ }).click();
   await expect(page.locator('#farm-animal')).toHaveText('🦙');
+  await expect(page.locator('#farm-animal')).toBeVisible();
+  await expect(page.locator('#outdoor-world')).toHaveAttribute('data-region', '에메랄드 숲');
   await page.locator('[data-upgrade="house"]').click();
   await expect(page.locator('.wood-plank-icon')).toBeVisible();
   await page.screenshot({ path: path.resolve(__dirname, '../../test-results/visual-house-expansion.png'), fullPage: true });
@@ -231,6 +256,15 @@ test('farm and house expansion menus offer the requested choices and render imag
   await page.locator('[data-upgrade="house"]').click();
   await page.getByRole('button', { name: /🐶 강아지/ }).click();
   await expect(page.locator('#room-pet')).toHaveText('🐶');
+  await page.locator('[data-upgrade="house"]').click();
+  await page.getByRole('button', { name: /🌸 벚꽃 파스텔/ }).click();
+  await expect(page.locator('#house-interior')).toHaveAttribute('data-style', '벚꽃 파스텔');
+  await page.locator('[data-upgrade="house"]').click();
+  await page.getByRole('button', { name: /📚 책방 추가/ }).click();
+  await expect(page.locator('#room-style-label')).toContainText('책방 추가');
+  await page.locator('[data-upgrade="house"]').click();
+  await page.getByRole('button', { name: /🐱 고양이/ }).click();
+  await expect(page.locator('#room-pet')).toHaveText('🐱');
   const images = await page.locator('img').evaluateAll(nodes => nodes.map(img => ({src: img.currentSrc, complete: img.complete, width: img.naturalWidth, height: img.naturalHeight})));
   expect(images.length).toBeGreaterThan(0);
   expect(images.every(image => image.complete && image.width > 0 && image.height > 0)).toBe(true);
@@ -276,12 +310,37 @@ test('regular players cannot see admin settings and can walk into and out of the
   await expect(page.locator('#house-interior .room-bed')).toHaveCount(0);
   await expect(page.locator('#outdoor-world')).toBeHidden();
   await page.keyboard.press('ArrowUp');
-  await page.locator('#room-exit-door').click();
+  await page.locator('#leave-house').click();
   await expect(page.locator('#house-interior')).toBeHidden();
   await expect(page.locator('#outdoor-world')).toBeVisible();
+  await expect(page.locator('.move-controls.indoor-controls')).toBeHidden();
   for (const key of ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']) await page.keyboard.press(key);
   await expect(page.locator('#house-interior')).toBeHidden();
   await expect(page.locator('#outdoor-world')).toBeVisible();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#house-interior')).toBeHidden();
+  await page.locator('#house-entry').click();
+  await expect(page.locator('#house-interior')).toBeVisible();
+  await page.locator('#room-exit-door').click();
+  await expect(page.locator('#outdoor-world')).toBeVisible();
+  await expect(page.locator('.move-controls.indoor-controls')).toBeHidden();
+});
+
+test('admin can grant points to a selected user', async ({page}) => {
+  await expect(page.locator('#admin-nav')).toBeVisible();
+  await page.locator('#admin-nav').click();
+  await page.locator('[data-admin-tab="users"]').click();
+  await expect(page.locator('#admin-users')).toContainText('neighbor · 이웃');
+  const form=page.locator('.admin-points-form[data-user-id="2"]');
+  await page.screenshot({path:path.resolve(__dirname,'../../test-results/admin-point-assignment.png'),fullPage:true});
+  await form.locator('input[name="amount"]').fill('100000');
+  await form.getByRole('button',{name:'포인트 지급'}).click();
+  await expect.poll(()=>page.evaluate(()=>window.__adminPointRequests.at(-1)?.amount)).toBe(100000);
+  await expect(page.locator('#admin-users')).toContainText('100,200 P');
+  await expect(page.locator('#toast')).toContainText('100,000P를 지급했어요');
 });
 
 test('signup offers horizontal character cards for gender selection', async ({ page }) => {

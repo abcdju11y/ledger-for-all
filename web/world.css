@@ -72,5 +72,10 @@
 .admin-row small{display:block;color:var(--muted);font-size:11px;margin-top:4px}
 .admin-panel[hidden]{display:none}
 @media(max-width:700px){.admin-tabs{display:grid;grid-template-columns:1fr 1fr}.admin-tabs button{font-size:12px;padding:9px 6px}.admin-row{align-items:flex-start}}
+.admin-user-row{align-items:center}
+.admin-points-form{display:flex;align-items:end;gap:8px;flex-shrink:0}
+.admin-points-form label{font-size:10px;white-space:nowrap}
+.admin-points-form input{display:block;width:112px;margin-top:4px;padding:9px;font-size:12px}
+@media(max-width:700px){.admin-user-row{flex-direction:column}.admin-points-form{width:100%}.admin-points-form label{flex:1}.admin-points-form input{width:100%}.admin-points-form button{white-space:nowrap}}
 .wood-plank-icon{width:44px;height:38px;display:flex;flex-direction:column;gap:3px;justify-content:center;padding:3px;border:2px solid #815333;border-radius:7px;background:linear-gradient(135deg,#e9c48a,#b77b45);box-shadow:inset 0 0 0 2px #f5dda9}
 .wood-plank-icon i{height:7px;border-radius:4px;background:linear-gradient(90deg,#8c5734,#d39a5e 45%,#9a6039);box-shadow:0 1px 0 #69452f}

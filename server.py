@@ -421,6 +421,27 @@ def client_ip(handler):
     try:return str(ipaddress.ip_address(candidate))
     except ValueError:return str(handler.client_address[0])
 
+def grant_user_points(actor, target_id, amount):
+    if not is_admin(actor):
+        raise PermissionError('관리자만 포인트를 지급할 수 있습니다.')
+    if isinstance(target_id,bool) or not str(target_id).isdigit() or int(target_id)<1:
+        raise ValueError('사용자 계정을 확인해 주세요.')
+    if isinstance(amount,bool) or not isinstance(amount,int) or amount<1 or amount>1_000_000:
+        raise ValueError('지급 포인트는 1~1,000,000 사이의 정수여야 합니다.')
+    target_id=int(target_id)
+    for _ in range(3):
+        rows=db('users',query={'id':'eq.'+str(target_id),'select':'id,points','limit':'1'})
+        if not rows:
+            raise LookupError('사용자 계정을 찾을 수 없습니다.')
+        current=int(rows[0].get('points') or 0)
+        updated=current+amount
+        if updated>2_147_483_647:
+            raise ValueError('계정의 포인트 한도를 초과합니다.')
+        result=db('users','PATCH',{'id':'eq.'+str(target_id),'points':'eq.'+str(current)},{'points':updated})
+        if result:
+            return {'user_id':target_id,'points':int(result[0].get('points',updated)),'granted':amount}
+    raise RuntimeError('포인트가 동시에 변경되었습니다. 다시 시도해 주세요.')
+
 def session_user(handler):
     cookie=handler.headers.get('Cookie','')
     token=next((x.strip().split('=',1)[1] for x in cookie.split(';') if x.strip().startswith('pocket_session=')),None)
@@ -479,7 +500,7 @@ class Handler(SimpleHTTPRequestHandler):
     if not u:return
     if not is_admin(u):return self.respond({'error':'관리자만 사용할 수 있습니다.'},403)
     requests=db('admin_requests',query={'status':'eq.pending','select':'id,username,profile_json,requested_at','order':'requested_at.asc','limit':'100'})
-    users=db('users',query={'select':'id,username,name,role,country,age_group,gender,occupation,currency,created_at','order':'created_at.desc','limit':'500'})
+    users=db('users',query={'select':'id,username,name,role,points,country,age_group,gender,occupation,currency,created_at','order':'created_at.desc','limit':'500'})
     sessions=db('sessions',query={'select':'user_id,created_at,last_seen_at,ip_address,user_agent','order':'last_seen_at.desc','limit':'500'})
     cutoff=datetime.now(ZoneInfo('UTC'))-timedelta(minutes=15)
     online=[]
@@ -588,6 +609,19 @@ class Handler(SimpleHTTPRequestHandler):
     db('game_settings','POST',payload={'user_id':created['id'],'config_json':DEFAULT_CONFIG})
     db('admin_requests','PATCH',{'id':'eq.'+request_id},{'status':'approved','reviewed_at':datetime.now(ZoneInfo('UTC')).isoformat(),'reviewed_by':u['id']},prefer='return=minimal')
     return self.respond({'ok':True})
+   if path=='/api/admin-points':
+    u=self.auth_required()
+    if not u:return
+    try:
+     result=grant_user_points(u,d.get('user_id'),d.get('amount'))
+     log_event('admin.points_granted',admin_id=u.get('id'),user_id=result['user_id'],amount=result['granted'],balance=result['points'])
+     return self.respond({'ok':True,**result})
+    except PermissionError as e:return self.respond({'error':str(e)},403)
+    except ValueError as e:return self.respond({'error':str(e)},400)
+    except LookupError as e:return self.respond({'error':str(e)},404)
+    except Exception as e:
+     log_event('admin.points_grant_failed',admin_id=u.get('id'),user_id=d.get('user_id'),error=str(e)[:200])
+     return self.respond({'error':'포인트 지급에 실패했어요. 잠시 후 다시 시도해 주세요.'},503)
    u=self.auth_required()
    if not u:return
    uid=str(u['id']);settings=db('game_settings',query={'user_id':'eq.'+uid,'select':'*','limit':'1'})[0]
