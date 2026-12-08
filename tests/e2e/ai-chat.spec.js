@@ -310,6 +310,11 @@ test('regular players cannot see admin settings and can walk into and out of the
   await expect(page.locator('#house-interior .room-bed')).toHaveCount(0);
   await expect(page.locator('#outdoor-world')).toBeHidden();
   await page.keyboard.press('ArrowUp');
+  for(let step=0;step<7;step++)await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#house-interior')).toBeHidden();
+  await expect(page.locator('#outdoor-world')).toBeVisible();
+  await page.locator('#house-entry').click();
+  await expect(page.locator('#house-interior')).toBeVisible();
   await page.locator('#leave-house').click();
   await expect(page.locator('#house-interior')).toBeHidden();
   await expect(page.locator('#outdoor-world')).toBeVisible();
