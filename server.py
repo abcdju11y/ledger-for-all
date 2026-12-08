@@ -3,7 +3,7 @@
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse, urlencode
-import errno, hashlib, hmac, ipaddress, json, os, secrets, socket, sys, urllib.request, urllib.error
+import errno, hashlib, hmac, ipaddress, json, math, os, secrets, socket, sys, urllib.request, urllib.error
 from datetime import date, datetime, timedelta
 import logging
 import threading
@@ -345,6 +345,25 @@ def chat_tools_for_message(text):
     if explicit_expense_request(text):return AGENT_TOOLS
     return [tool for tool in AGENT_TOOLS if tool.get('function',{}).get('name')!='record_expense']
 
+def global_config_owner_id():
+    rows=db('users',query={'username':'eq.admin1','select':'id','limit':'1'})
+    if not rows: raise ValueError('전역 설정 관리자 계정을 찾을 수 없습니다.')
+    return str(rows[0]['id'])
+
+def validate_game_config_updates(config, updates):
+    allowed=('quest_xp','entry_xp','under_budget_xp','level_xp','categories','outfits','houses')
+    if not isinstance(updates,dict) or not updates or any(key not in allowed for key in updates): raise ValueError('지원하지 않는 설정입니다.')
+    result={**DEFAULT_CONFIG,**(config or {})}
+    for key,value in updates.items():
+        if key in ('quest_xp','entry_xp','under_budget_xp','level_xp'):
+            if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or int(value)!=value or value < (1 if key=='level_xp' else 0) or value>100000: raise ValueError('경험치는 허용 범위의 정수여야 합니다.')
+            result[key]=int(value)
+        else:
+            expected=len(DEFAULT_CONFIG[key])
+            if not isinstance(value,list) or len(value)!=expected or any(not isinstance(x,str) or not x.strip() or len(x.strip())>24 for x in value): raise ValueError(f'{key} 항목은 {expected}개의 이름(각 1~24자)이 필요합니다.')
+            result[key]=[x.strip() for x in value]
+    return result
+
 def execute_agent_tool(name,args,user,settings):
     uid=str(user['id']); cfg=settings.get('config_json') or DEFAULT_CONFIG
     if isinstance(cfg,str): cfg=json.loads(cfg)
@@ -380,23 +399,16 @@ def execute_agent_tool(name,args,user,settings):
         return {'message':f'퀘스트를 "{title}"(으)로 설정','refresh':True}
     if name=='complete_quest':
         if not settings.get('quest_done'):
+            if settings.get('quest')=='첫 지출 기록하기' and not db('expenses',query={'user_id':'eq.'+uid,'select':'id','limit':'1'}): raise ValueError('첫 지출을 기록한 뒤 퀘스트를 완료할 수 있습니다.')
             reward=int(cfg.get('quest_xp',60))
             db('users','PATCH',{'id':'eq.'+uid},{'xp':int(user['xp'])+reward},prefer='return=minimal')
             db('game_settings','PATCH',{'user_id':'eq.'+uid},{'quest_done':True},prefer='return=minimal')
         return {'message':'퀘스트 완료 처리','refresh':True}
     if name=='set_game_config':
         if not is_admin(user): raise ValueError('게임 편집기는 관리자만 사용할 수 있습니다.')
-        key=args.get('key'); value=args.get('value')
-        if key not in ('quest_xp','entry_xp','under_budget_xp','level_xp','categories','outfits','houses'): raise ValueError('지원하지 않는 설정입니다.')
-        if key in ('quest_xp','entry_xp','under_budget_xp','level_xp'):
-            if isinstance(value,bool) or not isinstance(value,(int,float)) or int(value)!=value or value < (1 if key=='level_xp' else 0) or value>100000: raise ValueError('경험치는 허용 범위의 정수여야 합니다.')
-            value=int(value)
-        else:
-            expected=len(DEFAULT_CONFIG[key])
-            if not isinstance(value,list) or len(value)!=expected or any(not isinstance(x,str) or not x.strip() or len(x.strip())>24 for x in value): raise ValueError(f'{key} 항목은 {expected}개의 이름(각 1~24자)이 필요합니다.')
-            value=[x.strip() for x in value]
-        cfg={**DEFAULT_CONFIG,**cfg,key:value}
-        db('game_settings','PATCH',{'user_id':'eq.'+uid},{'config_json':cfg},prefer='return=minimal')
+        key=args.get('key'); cfg=validate_game_config_updates(cfg,{key:args.get('value')})
+        owner=global_config_owner_id()
+        db('game_settings','PATCH',{'user_id':'eq.'+owner},{'config_json':cfg},prefer='return=minimal')
         return {'message':f'{key} 설정 저장 완료','refresh':True}
     raise ValueError('지원하지 않는 AI 작업입니다.')
 
@@ -482,6 +494,7 @@ class Handler(SimpleHTTPRequestHandler):
   if path=='/healthz':
    self.send_response(200);self.send_header('Content-Type','text/plain; charset=utf-8');self.send_header('Content-Length','2');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(b'ok');return
   if path=='/api/config-public':return self.respond({'configured':bool(os.environ.get('SUPABASE_URL') and os.environ.get('SUPABASE_SERVICE_ROLE_KEY'))})
+  if path=='/api/session':return self.respond({'authenticated':bool(session_user(self))})
   if path=='/api/budget':
    try:
     u=self.auth_required()
@@ -528,7 +541,9 @@ class Handler(SimpleHTTPRequestHandler):
     u['points']=int(u.get('points',0) or 0)
     u['farm_level']=int(u.get('farm_level',1) or 1)
     u['house_level']=int(u.get('house_level',1) or 1)
-    cfg=s.get('config_json') or DEFAULT_CONFIG
+    global_rows=db('users',query={'username':'eq.admin1','select':'id','limit':'1'})
+    global_settings=db('game_settings',query={'user_id':'eq.'+str(global_rows[0]['id']),'select':'config_json','limit':'1'}) if global_rows else []
+    cfg=(global_settings[0].get('config_json') if global_settings else None) or s.get('config_json') or DEFAULT_CONFIG
     if isinstance(cfg,str):cfg=json.loads(cfg)
     cfg={**DEFAULT_CONFIG,**cfg}
     if len(cfg.get('categories',[]))==5:cfg['categories']=[*cfg['categories'],'기타']
@@ -652,6 +667,7 @@ class Handler(SimpleHTTPRequestHandler):
     db('users','PATCH',{'id':'eq.'+uid},{'points':int(u.get('points',0))-cost,kind+'_level':level+1},prefer='return=minimal')
     return self.respond({'ok':True,'cost':cost,'choice':choice})
    if path=='/api/quest':
+    if not settings.get('quest_done') and settings.get('quest')=='첫 지출 기록하기' and not db('expenses',query={'user_id':'eq.'+uid,'select':'id','limit':'1'}):return self.respond({'error':'첫 지출을 기록한 뒤 퀘스트를 완료할 수 있습니다.'},400)
     if not settings.get('quest_done'):db('users','PATCH',{'id':'eq.'+uid},{'xp':int(u['xp'])+int(settings['config_json'].get('quest_xp',60))},prefer='return=minimal');db('game_settings','PATCH',{'user_id':'eq.'+uid},{'quest_done':True},prefer='return=minimal')
     return self.respond({'ok':True})
    if path=='/api/customize':
@@ -660,7 +676,9 @@ class Handler(SimpleHTTPRequestHandler):
     total=len(DEFAULT_CONFIG['houses' if f=='house' else 'outfits']);db('game_settings','PATCH',{'user_id':'eq.'+uid},{f:(int(settings.get(f,0))+int(d.get('delta',1)))%total},prefer='return=minimal');return self.respond({'ok':True})
    if path=='/api/config':
     if not is_admin(u):return self.respond({'error':'게임 편집기는 관리자만 사용할 수 있습니다.'},403)
-    cfg={**DEFAULT_CONFIG,**(settings.get('config_json') or {})};cfg.update(d);db('game_settings','PATCH',{'user_id':'eq.'+uid},{'config_json':cfg},prefer='return=minimal');return self.respond({'ok':True})
+    try:cfg=validate_game_config_updates(settings.get('config_json') or DEFAULT_CONFIG,d)
+    except ValueError as e:return self.respond({'error':str(e)},400)
+    owner=global_config_owner_id();db('game_settings','PATCH',{'user_id':'eq.'+owner},{'config_json':cfg},prefer='return=minimal');return self.respond({'ok':True})
    if path=='/api/key':db('game_settings','PATCH',{'user_id':'eq.'+uid},{'api_key':str(d.get('api_key','')).strip()},prefer='return=minimal');return self.respond({'ok':True})
    if path=='/api/chat':
     key=os.environ.get('GROQ_API_KEY') or settings.get('api_key','')

@@ -113,7 +113,8 @@ class RecordExpenseComparisonTests(unittest.TestCase):
 
     def test_admin_can_change_game_configuration_via_ai(self):
         self.user['role']='admin'
-        result=server.execute_agent_tool('set_game_config', {'key':'entry_xp','value':25}, self.user, self.settings)
+        with patch.object(server,'global_config_owner_id',return_value='1'):
+            result=server.execute_agent_tool('set_game_config', {'key':'entry_xp','value':25}, self.user, self.settings)
         self.assertIn('설정 저장 완료',result['message'])
         self.assertTrue(any(table=='game_settings' and method=='PATCH' for table,method,_,_ in self.writes))
 
@@ -374,3 +375,19 @@ class DailySettlementTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class RoundTwoValidationTests(unittest.TestCase):
+    def test_config_rejects_bad_numbers_and_accepts_valid_updates(self):
+        with self.assertRaises(ValueError):
+            server.validate_game_config_updates(server.DEFAULT_CONFIG, {'quest_xp': float('inf')})
+        with self.assertRaises(ValueError):
+            server.validate_game_config_updates(server.DEFAULT_CONFIG, {'categories': ['too short']})
+        updated=server.validate_game_config_updates(server.DEFAULT_CONFIG, {'quest_xp': 80})
+        self.assertEqual(updated['quest_xp'],80)
+        self.assertEqual(updated['categories'],server.DEFAULT_CONFIG['categories'])
+
+    def test_first_expense_quest_is_blocked_without_expense(self):
+        with patch.object(server,'db',return_value=[]):
+            with self.assertRaisesRegex(ValueError,'첫 지출을 기록한 뒤'):
+                server.execute_agent_tool('complete_quest',{}, {'id':3,'xp':0}, {'quest':'첫 지출 기록하기','quest_done':False,'config_json':server.DEFAULT_CONFIG})

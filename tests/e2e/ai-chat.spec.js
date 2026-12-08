@@ -23,7 +23,7 @@ const appState = {
 
 test.beforeEach(async ({ page }, testInfo) => {
   const pageState = JSON.parse(JSON.stringify(appState));
-  if (testInfo.title === 'admin can grant points to a selected user') pageState.is_admin = true;
+  if (['admin can grant points to a selected user','logout clears prior role DOM and next login starts at the village','ranking uses one number and admin config updates are validated and refreshed'].includes(testInfo.title)) pageState.is_admin = true;
   page.on('console', message => {
     if (message.type() === 'error' || message.type() === 'warning') writeTestLog('browser.console', { type: message.type(), message: message.text().slice(0, 300) });
   });
@@ -49,15 +49,24 @@ test.beforeEach(async ({ page }, testInfo) => {
     window.__worldChoices = [];
     window.__chatRequests = [];
     window.__chatPlans = [];
+    window.__writeCounts = {};
+    window.__writeDelay = 0;
     window.fetch = async (url, options = {}) => {
+      if (url === '/api/session') return new Response(JSON.stringify({authenticated:true}), {status:200,headers:{'Content-Type':'application/json'}});
       if (url === '/api/state') {
         const state = JSON.parse(JSON.stringify(initialState));
+        if(window.__switchedUser){state.is_admin=false;state.user.username='test1';state.user.name='일반 사용자'}
         if (expenseRecorded) {
           state.expenses = [{ id: 1, ...expenseRecorded, xp: 10, created_at: new Date().toISOString() }];
           state.month = [{ category: expenseRecorded.category, amount: expenseRecorded.amount }];
         }
         return new Response(JSON.stringify(state), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
+      if (url === '/api/expense') { window.__writeCounts.expense=(window.__writeCounts.expense||0)+1; if(window.__writeDelay)await new Promise(resolve=>setTimeout(resolve,window.__writeDelay)); expenseRecorded=JSON.parse(options.body); return new Response(JSON.stringify({ok:true}),{status:200,headers:{'Content-Type':'application/json'}}); }
+      if (url === '/api/quest') { window.__writeCounts.quest=(window.__writeCounts.quest||0)+1; if(window.__writeDelay)await new Promise(resolve=>setTimeout(resolve,window.__writeDelay)); initialState.settings.quest_done=true; return new Response(JSON.stringify({ok:true}),{status:200,headers:{'Content-Type':'application/json'}}); }
+      if (url === '/api/login') { window.__switchedUser=true; return new Response(JSON.stringify({ok:true}),{status:200,headers:{'Content-Type':'application/json'}}); }
+      if (url === '/api/logout') return new Response(JSON.stringify({ok:true}),{status:200,headers:{'Content-Type':'application/json'}});
+      if (url === '/api/config') { Object.assign(initialState.config,JSON.parse(options.body)); return new Response(JSON.stringify({ok:true}),{status:200,headers:{'Content-Type':'application/json'}}); }
       if (url === '/api/budget') return new Response(JSON.stringify({ daily_budget: {
         amount: 30, daily_categories: { food: 20, transport: 0, housing: 10, shopping: 0, leisure: 0 },
         source: 'KOSIS', source_url: 'https://kosis.kr/statHtml/statHtml.do', year: 2025,
@@ -111,6 +120,56 @@ test.beforeEach(async ({ page }, testInfo) => {
     };
   }, pageState);
   await page.addScriptTag({ path: path.resolve(__dirname, '../../web/app.js') });
+});
+
+test('onboarding and account controls are visible, valid, and masked', async ({page}) => {
+  await page.evaluate(() => { window.__authenticated = false; document.querySelector('#auth-panel').hidden = false; document.querySelector('#game-shell').hidden = true; });
+  await expect(page.locator('.auth-intro')).toContainText('지출 기록');
+  await expect(page.locator('#start-signup')).toBeInViewport();
+  await expect(page.locator('#start-login')).toBeInViewport();
+  await expect(page.locator('input[name="pin"]')).toHaveAttribute('type','password');
+  const username=page.locator('input[name="username"]');
+  await username.fill('bad name');
+  expect(await username.evaluate(el=>el.validity.patternMismatch)).toBe(true);
+  await page.locator('#start-login').click();
+  await expect(page.locator('#signup-fields')).toBeHidden();
+});
+
+test('first-spending quest stays locked until an expense is saved and only completes once', async ({page}) => {
+  await expect(page.locator('#quest-button')).toBeDisabled();
+  await expect(page.locator('#quest-button')).toContainText('첫 지출을 기록');
+  await page.locator('[data-page="spending"]').click();
+  await page.locator('[data-page="home"]').click();
+  await page.locator('[data-page="spending"]').click();
+  await page.locator('#description').fill('점심'); await page.locator('#amount').fill('5000');
+  await page.locator('#expense-form button[type="submit"]').click();
+  await expect(page.locator('#quest-button')).toBeEnabled();
+  await page.locator('[data-page="home"]').click();
+  await page.locator('#quest-button').click();
+  await expect(page.locator('#quest-button')).toBeDisabled();
+  expect(await page.evaluate(()=>window.__writeCounts.quest)).toBe(1);
+});
+
+test('chat arrows edit text and the brand returns from spending to the village', async ({page}) => {
+  await page.locator('[data-page="spending"]').click();
+  await page.locator('.brand').click();
+  await expect(page.locator('#page-home')).toHaveClass(/active/);
+  await page.locator('#chat-input').fill('abc');
+  await page.locator('#chat-input').press('ArrowLeft');
+  await expect(page.locator('#chat-input')).toHaveValue('abc');
+  const before=await page.locator('#outdoor-character').evaluate(el=>el.style.left);
+  await page.locator('#chat-input').press('ArrowRight');
+  expect(await page.locator('#outdoor-character').evaluate(el=>el.style.left)).toBe(before);
+});
+
+test('mobile onboarding and expansion dialog fit a 375px viewport', async ({page}) => {
+  await page.setViewportSize({width:375,height:812});
+  await page.locator('[data-upgrade="house"]').click();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.locator('#expansion-dialog').evaluate(el=>el.close());
+  await page.evaluate(()=>{document.querySelector('#game-shell').hidden=true;document.querySelector('#auth-panel').hidden=false;window.scrollTo(0,0)});
+  await expect(page.locator('#start-signup')).toBeInViewport();
+  await expect(page.locator('#start-login')).toBeInViewport();
 });
 
 test('AI chat records a generic 10,000 won expense and refreshes app state', async ({ page }) => {
@@ -220,6 +279,45 @@ test('spending navigation loads its SVG image asset without a broken-image place
   expect(await icon.evaluate(image => getComputedStyle(image).filter)).not.toBe('none');
 });
 
+test('write controls prevent repeat submissions while a request is pending', async ({page}) => {
+  await page.evaluate(()=>window.__writeDelay=700);
+  await page.locator('[data-page="spending"]').click();
+  await page.locator('#description').fill('점심'); await page.locator('#amount').fill('5000');
+  const submit=page.locator('#expense-form button[type="submit"]');
+  await submit.click();
+  await expect(submit).toBeDisabled();
+  await submit.evaluate(button=>button.click());
+  await expect.poll(()=>page.evaluate(()=>window.__writeCounts.expense)).toBe(1);
+  await expect(submit).toBeEnabled();
+});
+
+test('logout clears prior role DOM and next login starts at the village', async ({page}) => {
+  await page.locator('[data-page="admin"]').click();
+  await page.locator('[data-admin-tab="users"]').click();
+  await expect(page.locator('#admin-users')).toContainText('neighbor');
+  await page.locator('#logout').click();
+  await expect(page.locator('#game-shell')).toBeHidden();
+  await expect(page.locator('#admin-users')).toBeEmpty();
+  await expect(page.locator('#auth-panel')).toBeVisible();
+  await page.locator('#start-login').click();
+  await page.locator('input[name="username"]').fill('test1');
+  await page.locator('input[name="pin"]').fill('12345');
+  await page.locator('#auth-form button[type="submit"]').click();
+  await expect(page.locator('#game-shell')).toBeVisible();
+  await expect(page.locator('#page-home')).toHaveClass(/active/);
+  await expect(page.locator('#admin-nav')).toBeHidden();
+  await expect(page.locator('#player-name')).toHaveText('일반 사용자');
+});
+
+test('ranking uses one number and admin config updates are validated and refreshed', async ({page}) => {
+  await page.locator('[data-page="admin"]').click();
+  await page.locator('[data-admin-tab="settings"]').click();
+  await page.locator('#reward-settings [data-config="quest_xp"]').fill('80');
+  await page.locator('#reward-settings [data-config="quest_xp"]').dispatchEvent('change');
+  await expect(page.locator('#reward-settings [data-config="quest_xp"]')).toHaveValue('80');
+  expect(await page.locator('#ranking-list li').first().innerText()).not.toMatch(/^1\. 1\./);
+});
+
 test('farm and house expansion menus offer the requested choices and render images at desktop and mobile sizes', async ({ page }) => {
   await expect(page.locator('#settlement-list')).toContainText('하루 예산 ₩27,900 − 지출 ₩0');
   await page.locator('[data-upgrade="farm"]').click();
@@ -262,6 +360,10 @@ test('farm and house expansion menus offer the requested choices and render imag
   await page.locator('[data-upgrade="house"]').click();
   await page.getByRole('button', { name: /📚 책방 추가/ }).click();
   await expect(page.locator('#room-style-label')).toContainText('책방 추가');
+  await expect(page.locator('#room-feature')).toContainText('작은 책방');
+  await page.locator('[data-upgrade="house"]').click();
+  await expect(page.locator('[data-choice="책방 추가"]')).toHaveClass(/selected/);
+  await page.keyboard.press('Escape');
   await page.locator('[data-upgrade="house"]').click();
   await page.getByRole('button', { name: /🐱 고양이/ }).click();
   await expect(page.locator('#room-pet')).toHaveText('🐱');
