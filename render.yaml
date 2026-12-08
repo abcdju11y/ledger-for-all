@@ -5,6 +5,7 @@ services:
     region: singapore
     plan: free
     branch: main
+    autoDeployTrigger: commit
     buildCommand: python3 -m py_compile server.py
     startCommand: python3 server.py
     healthCheckPath: /healthz
