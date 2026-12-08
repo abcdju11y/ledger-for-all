@@ -364,6 +364,20 @@ def validate_game_config_updates(config, updates):
             result[key]=[x.strip() for x in value]
     return result
 
+def append_house_purchase(choices, category, choice):
+    updated=dict(choices or {})
+    if category in ('room','pet'):
+        plural='rooms' if category=='room' else 'pets'
+        previous=updated.get(plural)
+        if not isinstance(previous,list):
+            legacy=updated.get(category)
+            previous=[legacy] if isinstance(legacy,str) and legacy else []
+        updated[plural]=[*previous,choice]
+        updated[category]=choice
+    else:
+        updated[category]=choice
+    return updated
+
 def execute_agent_tool(name,args,user,settings):
     uid=str(user['id']); cfg=settings.get('config_json') or DEFAULT_CONFIG
     if isinstance(cfg,str): cfg=json.loads(cfg)
@@ -662,7 +676,8 @@ class Handler(SimpleHTTPRequestHandler):
     if kind not in catalog or category not in catalog[kind] or choice not in catalog[kind][category].values():return self.respond({'error':'선택 항목을 확인해 주세요.'},400)
     level=int(u.get(kind+'_level',1));cost=level*100
     if int(u.get('points',0))<cost:return self.respond({'error':f'포인트가 부족해요. 다음 확장에는 {cost}포인트가 필요해요.'},400)
-    settings_key=kind+'_choices';choices=dict(settings.get(settings_key) or {});choices[category]=choice
+    settings_key=kind+'_choices';choices=dict(settings.get(settings_key) or {})
+    choices=append_house_purchase(choices,category,choice) if kind=='house' else {**choices,category:choice}
     db('game_settings','PATCH',{'user_id':'eq.'+uid},{settings_key:choices},prefer='return=minimal')
     db('users','PATCH',{'id':'eq.'+uid},{'points':int(u.get('points',0))-cost,kind+'_level':level+1},prefer='return=minimal')
     return self.respond({'ok':True,'cost':cost,'choice':choice})

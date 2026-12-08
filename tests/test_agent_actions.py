@@ -391,3 +391,14 @@ class RoundTwoValidationTests(unittest.TestCase):
         with patch.object(server,'db',return_value=[]):
             with self.assertRaisesRegex(ValueError,'첫 지출을 기록한 뒤'):
                 server.execute_agent_tool('complete_quest',{}, {'id':3,'xp':0}, {'quest':'첫 지출 기록하기','quest_done':False,'config_json':server.DEFAULT_CONFIG})
+
+
+class HousePurchaseTests(unittest.TestCase):
+    def test_rooms_and_pets_accumulate_while_legacy_choice_is_preserved(self):
+        choices=server.append_house_purchase({'room':'책방 추가','pet':'고양이'},'room','침실 추가')
+        choices=server.append_house_purchase(choices,'pet','강아지')
+        self.assertEqual(choices['rooms'],['책방 추가','침실 추가'])
+        self.assertEqual(choices['pets'],['고양이','강아지'])
+        self.assertEqual(choices['room'],'침실 추가')
+        self.assertEqual(choices['pet'],'강아지')
+        self.assertEqual(server.append_house_purchase(choices,'interior','바다빛 방')['interior'],'바다빛 방')

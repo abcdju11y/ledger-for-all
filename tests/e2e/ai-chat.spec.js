@@ -75,7 +75,9 @@ test.beforeEach(async ({ page }, testInfo) => {
       if (url === '/api/world-choice') {
         const selection = JSON.parse(options.body);
         window.__worldChoices.push(selection);
-        initialState.settings[`${selection.kind}_choices`] = { ...(initialState.settings[`${selection.kind}_choices`] || {}), [selection.category]: selection.choice };
+        const key=`${selection.kind}_choices`, choices=initialState.settings[key]||{};
+        if(selection.kind==='house'&&['room','pet'].includes(selection.category)){const plural=selection.category==='room'?'rooms':'pets';choices[plural]=[...(choices[plural]||(choices[selection.category]?[choices[selection.category]]:[])),selection.choice];choices[selection.category]=selection.choice;}else choices[selection.category]=selection.choice;
+        initialState.settings[key]=choices;
         return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
       if (url === '/api/admin-data') return new Response(JSON.stringify({requests:[],sessions:[],users:window.__adminUsers}), {status:200,headers:{'Content-Type':'application/json'}});
@@ -122,17 +124,18 @@ test.beforeEach(async ({ page }, testInfo) => {
   await page.addScriptTag({ path: path.resolve(__dirname, '../../web/app.js') });
 });
 
-test('onboarding and account controls are visible, valid, and masked', async ({page}) => {
-  await page.evaluate(() => { window.__authenticated = false; document.querySelector('#auth-panel').hidden = false; document.querySelector('#game-shell').hidden = true; });
+test('login is the first screen and signup opens from its lower button', async ({page}) => {
+  await page.evaluate(() => { document.querySelector('#auth-panel').hidden = false; document.querySelector('#game-shell').hidden = true; });
   await expect(page.locator('.auth-intro')).toContainText('지출 기록');
-  await expect(page.locator('#start-signup')).toBeInViewport();
-  await expect(page.locator('#start-login')).toBeInViewport();
-  await expect(page.locator('input[name="pin"]')).toHaveAttribute('type','password');
-  const username=page.locator('input[name="username"]');
-  await username.fill('bad name');
-  expect(await username.evaluate(el=>el.validity.patternMismatch)).toBe(true);
-  await page.locator('#start-login').click();
+  await expect(page.locator('#auth-title')).toHaveText('다시 오신 걸 환영해요');
+  await expect(page.locator('#auth-submit')).toHaveText('로그인');
   await expect(page.locator('#signup-fields')).toBeHidden();
+  await expect(page.locator('input[name="pin"]')).toHaveAttribute('type','password');
+  await page.locator('input[name="username"]').fill('bad name');
+  expect(await page.locator('input[name="username"]').evaluate(el=>el.validity.patternMismatch)).toBe(true);
+  await page.locator('#auth-toggle').click();
+  await expect(page.locator('#signup-fields')).toBeVisible();
+  await expect(page.locator('#auth-submit')).toHaveText('계정 만들기');
 });
 
 test('first-spending quest stays locked until an expense is saved and only completes once', async ({page}) => {
@@ -168,8 +171,8 @@ test('mobile onboarding and expansion dialog fit a 375px viewport', async ({page
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await page.locator('#expansion-dialog').evaluate(el=>el.close());
   await page.evaluate(()=>{document.querySelector('#game-shell').hidden=true;document.querySelector('#auth-panel').hidden=false;window.scrollTo(0,0)});
-  await expect(page.locator('#start-signup')).toBeInViewport();
-  await expect(page.locator('#start-login')).toBeInViewport();
+  await expect(page.locator('#auth-submit')).toBeInViewport();
+  await expect(page.locator('#auth-toggle')).toBeInViewport();
 });
 
 test('AI chat records a generic 10,000 won expense and refreshes app state', async ({ page }) => {
@@ -299,7 +302,7 @@ test('logout clears prior role DOM and next login starts at the village', async 
   await expect(page.locator('#game-shell')).toBeHidden();
   await expect(page.locator('#admin-users')).toBeEmpty();
   await expect(page.locator('#auth-panel')).toBeVisible();
-  await page.locator('#start-login').click();
+  await expect(page.locator('#auth-submit')).toHaveText('로그인');
   await page.locator('input[name="username"]').fill('test1');
   await page.locator('input[name="pin"]').fill('12345');
   await page.locator('#auth-form button[type="submit"]').click();
@@ -316,6 +319,33 @@ test('ranking uses one number and admin config updates are validated and refresh
   await page.locator('#reward-settings [data-config="quest_xp"]').dispatchEvent('change');
   await expect(page.locator('#reward-settings [data-config="quest_xp"]')).toHaveValue('80');
   expect(await page.locator('#ranking-list li').first().innerText()).not.toMatch(/^1\. 1\./);
+});
+
+test('room and pet purchases accumulate and room doors open on approach', async ({page}) => {
+  for (const choice of ['📚 책방 추가','🛏️ 침실 추가']) {
+    await page.locator('[data-upgrade="house"]').click();
+    await page.getByRole('button',{name:new RegExp(choice)}).click();
+  }
+  for (const choice of ['🐱 고양이','🐶 강아지']) {
+    await page.locator('[data-upgrade="house"]').click();
+    await page.getByRole('button',{name:new RegExp(choice)}).click();
+  }
+  await expect(page.locator('#room-pet')).toContainText('🐱');
+  await expect(page.locator('#room-pet')).toContainText('🐶');
+  await expect(page.locator('#room-doors .room-portal')).toHaveCount(2);
+  await page.locator('#house-entry').click();
+  await expect(page.locator('#house-interior')).toBeVisible();
+  await page.locator('#room-doors [data-room-index="0"]').click();
+  await expect(page.locator('#house-interior')).toHaveAttribute('data-room-theme','책방 추가');
+  await page.locator('#room-doors [data-room-index="-1"]').click();
+  await expect(page.locator('#house-interior')).toHaveAttribute('data-room-theme','living');
+  const target=await page.locator('#room-doors [data-room-index="1"]').evaluate(door=>{const scene=document.querySelector('#house-interior'),hero=document.querySelector('#indoor-character'),r=door.getBoundingClientRect(),s=scene.getBoundingClientRect();return {x:(r.left+r.width/2-s.left-hero.offsetWidth/2)/scene.clientWidth*100,y:(scene.clientHeight-(r.top+r.height/2-s.top)-hero.offsetHeight/2)/scene.clientHeight*100}});
+  let x=48,y=16;
+  for(let i=0;i<20&&Math.abs(x-target.x)>3.5;i++){const d=x<target.x?'ArrowRight':'ArrowLeft';await page.keyboard.press(d);x+=d==='ArrowRight'?4:-4}
+  for(let i=0;i<20&&Math.abs(y-target.y)>3.5;i++){const d=y<target.y?'ArrowUp':'ArrowDown';await page.keyboard.press(d);y+=d==='ArrowUp'?4:-4}
+  await expect(page.locator('#house-interior')).toHaveAttribute('data-room-theme','침실 추가');
+  const themeBackground=await page.locator('#house-interior').evaluate(el=>getComputedStyle(el).backgroundImage);
+  expect(themeBackground).toContain('linear-gradient');
 });
 
 test('farm and house expansion menus offer the requested choices and render images at desktop and mobile sizes', async ({ page }) => {
@@ -353,20 +383,21 @@ test('farm and house expansion menus offer the requested choices and render imag
   await page.locator('#expansion-dialog form button').click();
   await page.locator('[data-upgrade="house"]').click();
   await page.getByRole('button', { name: /🐶 강아지/ }).click();
-  await expect(page.locator('#room-pet')).toHaveText('🐶');
+  await expect(page.locator('#room-pet')).toContainText('🐶');
   await page.locator('[data-upgrade="house"]').click();
   await page.getByRole('button', { name: /🌸 벚꽃 파스텔/ }).click();
   await expect(page.locator('#house-interior')).toHaveAttribute('data-style', '벚꽃 파스텔');
   await page.locator('[data-upgrade="house"]').click();
   await page.getByRole('button', { name: /📚 책방 추가/ }).click();
-  await expect(page.locator('#room-style-label')).toContainText('책방 추가');
+  await expect(page.locator('#room-feature')).toContainText('작은 책방');
   await expect(page.locator('#room-feature')).toContainText('작은 책방');
   await page.locator('[data-upgrade="house"]').click();
   await expect(page.locator('[data-choice="책방 추가"]')).toHaveClass(/selected/);
   await page.keyboard.press('Escape');
   await page.locator('[data-upgrade="house"]').click();
   await page.getByRole('button', { name: /🐱 고양이/ }).click();
-  await expect(page.locator('#room-pet')).toHaveText('🐱');
+  await expect(page.locator('#room-pet')).toContainText('🐶');
+  await expect(page.locator('#room-pet')).toContainText('🐱');
   const images = await page.locator('img').evaluateAll(nodes => nodes.map(img => ({src: img.currentSrc, complete: img.complete, width: img.naturalWidth, height: img.naturalHeight})));
   expect(images.length).toBeGreaterThan(0);
   expect(images.every(image => image.complete && image.width > 0 && image.height > 0)).toBe(true);
@@ -462,6 +493,7 @@ test('admin can grant points to a selected user', async ({page}) => {
 
 test('signup offers horizontal character cards for gender selection', async ({ page }) => {
   await page.locator('#auth-panel').evaluate(el => { el.hidden = false; });
+  await page.locator('#auth-toggle').click();
   await expect(page.locator('.gender-choice')).toHaveCount(2);
   await expect(page.locator('.gender-choice').nth(0)).toContainText('👩‍🌾');
   await expect(page.locator('.gender-choice').nth(1)).toContainText('👨‍🌾');
@@ -476,6 +508,7 @@ test('admin-prefixed signup asks first and submits a pending request only after 
   await expect(page.locator('#game-shell')).toBeVisible();
   await page.locator('#game-shell').evaluate(el => { el.hidden = true; });
   await page.locator('#auth-panel').evaluate(el => { el.hidden = false; });
+  await page.locator('#auth-toggle').click();
   await page.locator('input[name="username"]').fill('admin-new');
   await page.locator('input[name="pin"]').fill('12345');
   await page.locator('input[name="name"]').fill('관리자 신청자');
