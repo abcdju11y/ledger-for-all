@@ -391,7 +391,7 @@ test('farm and house expansion menus offer the requested choices and render imag
   await expect(page.locator('#house-interior')).toHaveAttribute('data-style', '벚꽃 파스텔');
   await page.locator('[data-upgrade="house"]').click();
   await page.locator('[data-choice="책방 추가"]').click();
-  await expect(page.locator('#room-feature')).toContainText('작은 책방');
+  await expect(page.locator('#room-feature')).toBeHidden();
   await page.locator('[data-upgrade="house"]').click();
   await expect(page.locator('[data-choice="책방 추가"]')).toHaveClass(/selected/);
   await page.keyboard.press('Escape');
@@ -399,6 +399,7 @@ test('farm and house expansion menus offer the requested choices and render imag
   await page.locator('[data-choice="고양이"]').click();
   await expect(page.locator('#room-pet svg[aria-label="강아지 그림"]')).toHaveCount(1);
   await expect(page.locator('#room-pet svg[aria-label="고양이 그림"]')).toHaveCount(1);
+  await expect(page.locator('#room-feature')).toBeHidden();
   const images = await page.locator('img').evaluateAll(nodes => nodes.map(img => ({src: img.currentSrc, complete: img.complete, width: img.naturalWidth, height: img.naturalHeight})));
   expect(images.length).toBeGreaterThan(0);
   expect(images.every(image => image.complete && image.width > 0 && image.height > 0)).toBe(true);
@@ -412,6 +413,13 @@ test('farm and house expansion menus offer the requested choices and render imag
   expect(mobileImages.every(image => image.complete && image.width > 0 && image.height > 0)).toBe(true);
   await page.screenshot({ path: path.resolve(__dirname, '../../test-results/visual-spending-mobile.png'), fullPage: true });
   await page.locator('[data-page="home"]').click();
+  const mobileFarmBoxes=await page.evaluate(()=>{
+    const rect=id=>{const r=document.querySelector(id).getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom}};
+    return {patch:rect('#farm-patch'),hero:rect('#outdoor-character'),pen:rect('#animal-pen'),field:rect('.field-frame')};
+  });
+  expect(mobileFarmBoxes.hero.right<=mobileFarmBoxes.patch.left||mobileFarmBoxes.hero.left>=mobileFarmBoxes.patch.right||mobileFarmBoxes.hero.bottom<=mobileFarmBoxes.patch.top||mobileFarmBoxes.hero.top>=mobileFarmBoxes.patch.bottom,JSON.stringify(mobileFarmBoxes)).toBe(true);
+  expect(mobileFarmBoxes.pen.left).toBeGreaterThan(mobileFarmBoxes.field.left);
+  expect(mobileFarmBoxes.pen.right).toBeGreaterThan(mobileFarmBoxes.field.right);
   await page.screenshot({ path: path.resolve(__dirname, '../../test-results/visual-mobile.png'), fullPage: true });
 });
 
