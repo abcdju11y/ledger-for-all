@@ -36,7 +36,7 @@
 @media(max-width:700px){.house-interior{height:330px;min-height:330px}.room-exit-frame{width:68px;height:94px;left:5%;bottom:7%}.room-exit-door .door-glyph{width:22px;height:32px}.room-tag{right:10px;top:10px}.room-window{left:13%;top:14%}.room-rug{width:40%;height:21%}}
 
 .world[data-region="별빛 해변"]{background:linear-gradient(#a7e5f2 0 54%,#ffe1a6 54% 64%,#6dc5bc 64%)}
-.world[data-region="구름 산골"]{background:linear-gradient(#b9d9f4 0 52%,#d6e9d2 52% 65%,#85b98b 65%)}
+.world[data-region="모래 사막"]{background:linear-gradient(#b9d9f4 0 52%,#d6e9d2 52% 65%,#85b98b 65%)}
 .world[data-region="벚꽃 언덕"]{background:linear-gradient(#f8d9e7 0 54%,#f5c6ce 54% 65%,#91c783 65%)}
 .world-tag small{font-size:10px;color:#677b66}
 .house-interior[data-style="벚꽃 파스텔"]{filter:saturate(1.12);background-color:#f6dce6}
@@ -92,3 +92,20 @@
 #house-interior[data-room-theme="작업실 추가"] .room-feature{background:#effff4dd;border-color:#88b99c}
 #house-interior[data-room-theme="책방 추가"] .room-feature{background:#fff4dedd;border-color:#c59a66}
 @media(max-width:700px){.room-doors{left:42%;top:18%;width:57px}.room-portal{flex-basis:60px;width:52px;height:60px}.room-portal span{font-size:19px}.room-portal small{font-size:8px}.room-pet{max-width:42%;font-size:39px}}
+
+/* The farm is assembled from original vector primitives; it needs no downloaded art. */
+.farm-patch{left:3%;bottom:28px;width:264px;height:106px;overflow:visible;border:0;border-radius:0;background:none;display:block;color:#fff}
+.field-frame{position:absolute;inset:18px 13px 8px 0;border:5px solid #8b5a36;border-radius:15px 24px 12px 12px;background:linear-gradient(180deg,#ab7041 0 15%,#754b32 16% 21%,#a97142 22% 40%,#754b32 41% 46%,#a97142 47% 67%,#70472f 68% 73%,#a97142 74%);box-shadow:0 6px 0 #563d2c, inset 0 0 0 3px #d29a5d}
+.crop-canvas{position:absolute;left:8px;top:4px;width:192px;height:76px;display:grid;place-items:center;z-index:2}.crop-art{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 2px 1px #4c362a66)}
+#farm-label{position:absolute;left:14px;bottom:-1px;z-index:4;padding:3px 8px;border-radius:8px;background:#fff4d9;color:#62442e;text-shadow:none;font-size:9px;font-weight:800;white-space:nowrap;box-shadow:0 2px 5px #44302155}
+.farm-animal-illustration{position:absolute;right:-3px;bottom:13px;width:88px;height:69px;z-index:4;display:grid;place-items:center;filter:drop-shadow(0 2px 1px #493d3066)}.farm-animal-illustration[hidden]{display:none}.animal-art{width:100%;height:100%;overflow:visible}
+.pet-art{width:64px;height:52px;display:block;overflow:visible;filter:drop-shadow(0 2px 1px #55433235)}.expansion-option:has(.pet-art){gap:5px}.room-pet{width:auto;min-width:80px;height:60px;align-items:center}.room-pet .pet-art{width:58px;height:48px}
+#outdoor-world[data-region="모래 사막"]{background:linear-gradient(#f3cc86 0 43%,#edbf72 44% 55%,#dba65b 56% 68%,#bd8346 69%)}
+#outdoor-world[data-region="모래 사막"] .mountain{background:#e2b36f;filter:drop-shadow(0 10px 0 #c99654)}
+#outdoor-world[data-region="모래 사막"] .tree{font-size:0;width:28px;height:86px;bottom:126px;right:12%;left:auto;border-radius:12px 12px 4px 4px;background:#4e8b56;box-shadow:inset 7px 0 #75a85d}
+#outdoor-world[data-region="모래 사막"] .tree:before,#outdoor-world[data-region="모래 사막"] .tree:after{content:"";position:absolute;width:26px;height:10px;border-radius:10px;background:#4e8b56}
+#outdoor-world[data-region="모래 사막"] .tree:before{left:-16px;top:28px;transform:rotate(-34deg)}#outdoor-world[data-region="모래 사막"] .tree:after{right:-17px;top:44px;transform:rotate(34deg)}
+#outdoor-world[data-region="모래 사막"] .farm-patch .field-frame{border-color:#986741;background:linear-gradient(180deg,#bc8751 0 15%,#835638 16% 21%,#bc8751 22% 40%,#835638 41% 46%,#bc8751 47% 67%,#835638 68% 73%,#bc8751 74%)}
+@media(max-width:700px){.farm-patch{left:2%;bottom:25px;width:228px;height:92px;transform:scale(.78);transform-origin:bottom left}.crop-canvas{width:166px;height:68px;top:2px}.farm-animal-illustration{width:74px;height:61px;right:0;bottom:12px}}
+.crop-canvas{width:166px}.farm-animal-illustration{right:0;width:90px;height:76px;padding:3px;border-radius:50%;background:radial-gradient(ellipse,#fff9d8 0 57%,#ffffff80 58% 72%,transparent 73%)}
+@media(max-width:700px){.crop-canvas{width:144px}.farm-animal-illustration{width:74px;height:65px}}

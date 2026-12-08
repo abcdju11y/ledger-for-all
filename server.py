@@ -671,7 +671,7 @@ class Handler(SimpleHTTPRequestHandler):
    if path=='/api/world-choice':
     kind=str(d.get('kind','')); category=str(d.get('category','')); choice=str(d.get('choice',''))
     catalog={
-     'farm':{'region':{'🌿':'에메랄드 숲','🏝️':'별빛 해변','🏔️':'구름 산골','🌸':'벚꽃 언덕'},'crop':{'🥕':'당근밭','🍓':'딸기밭','🌽':'옥수수밭','🌷':'꽃밭'},'animal':{'🦙':'알파카','🐑':'양','🐐':'염소','🐄':'소','🐖':'돼지','🦆':'오리','🐔':'닭'}},
+     'farm':{'region':{'🌿':'에메랄드 숲','🏝️':'별빛 해변','🏜️':'모래 사막','🌸':'벚꽃 언덕','🏔️':'구름 산골'},'crop':{'🥕':'당근밭','🍓':'딸기밭','🌽':'옥수수밭','🌷':'꽃밭'},'animal':{'🦙':'알파카','🐑':'양','🐐':'염소','🐄':'소','🐖':'돼지','🦆':'오리','🐔':'닭'}},
      'house':{'interior':{'🪵':'포근한 원목','🌸':'벚꽃 파스텔','🌊':'바다빛 방','🌙':'별밤 아늑방'},'room':{'🛏️':'침실 추가','🎨':'작업실 추가','📚':'책방 추가'},'pet':{'🐶':'강아지','🐱':'고양이'}}}
     if kind not in catalog or category not in catalog[kind] or choice not in catalog[kind][category].values():return self.respond({'error':'선택 항목을 확인해 주세요.'},400)
     level=int(u.get(kind+'_level',1));cost=level*100

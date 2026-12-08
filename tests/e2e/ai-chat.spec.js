@@ -181,7 +181,7 @@ test('AI chat records a generic 10,000 won expense and refreshes app state', asy
   await expect(page.locator('#page-home #chat-form')).toBeVisible();
   await expect(page.locator('.assistant-portrait')).toBeVisible();
   await expect(page.locator('.assistant-sprite')).toBeVisible();
-  await expect(page.locator('.assistant-sprite')).toHaveAttribute('aria-label', 'AI 마을 안내자 캐릭터');
+  await expect(page.locator('.assistant-sprite')).toHaveAttribute('aria-label', '모두의 AI 도우미 캐릭터');
   expect(await page.locator('.assistant-sprite path').count()).toBeGreaterThan(0);
   expect(await page.locator('.assistant-sprite').evaluate(svg => svg.getBoundingClientRect().width)).toBeGreaterThan(0);
   expect(await page.locator('#settlement-list').evaluate(el => Boolean(el.compareDocumentPosition(document.querySelector('.home-chat')) & Node.DOCUMENT_POSITION_PRECEDING))).toBe(true);
@@ -324,14 +324,14 @@ test('ranking uses one number and admin config updates are validated and refresh
 test('room and pet purchases accumulate and room doors open on approach', async ({page}) => {
   for (const choice of ['📚 책방 추가','🛏️ 침실 추가']) {
     await page.locator('[data-upgrade="house"]').click();
-    await page.getByRole('button',{name:new RegExp(choice)}).click();
+    await page.locator(`[data-choice="${choice.slice(choice.indexOf(' ')+1)}"]`).click();
   }
   for (const choice of ['🐱 고양이','🐶 강아지']) {
     await page.locator('[data-upgrade="house"]').click();
-    await page.getByRole('button',{name:new RegExp(choice)}).click();
+    await page.locator(`[data-choice="${choice.slice(choice.indexOf(' ')+1)}"]`).click();
   }
-  await expect(page.locator('#room-pet')).toContainText('🐱');
-  await expect(page.locator('#room-pet')).toContainText('🐶');
+  await expect(page.locator('#room-pet svg[aria-label="고양이 그림"]')).toHaveCount(1);
+  await expect(page.locator('#room-pet svg[aria-label="강아지 그림"]')).toHaveCount(1);
   await expect(page.locator('#room-doors .room-portal')).toHaveCount(2);
   await page.locator('#house-entry').click();
   await expect(page.locator('#house-interior')).toBeVisible();
@@ -353,51 +353,52 @@ test('farm and house expansion menus offer the requested choices and render imag
   await page.locator('[data-upgrade="farm"]').click();
   await expect(page.locator('#expansion-dialog')).toBeVisible();
   await expect(page.locator('#expansion-options')).toContainText('지역 선택');
-  for (const label of ['에메랄드 숲','별빛 해변','구름 산골','벚꽃 언덕','당근밭','딸기밭','옥수수밭','꽃밭','알파카','양','염소','소','돼지','오리','닭']) await expect(page.locator('#expansion-options')).toContainText(label);
-  await page.getByRole('button', { name: /🏝️ 별빛 해변/ }).click();
+  for (const label of ['에메랄드 숲','별빛 해변','모래 사막','벚꽃 언덕','당근밭','딸기밭','옥수수밭','꽃밭','알파카','양','염소','소','돼지','오리','닭']) await expect(page.locator('#expansion-options')).toContainText(label);
+  await page.locator('[data-choice="별빛 해변"]').click();
   await expect.poll(() => page.evaluate(() => window.__worldChoices[0]?.choice)).toBe('별빛 해변');
   await expect(page.locator('#outdoor-world')).toHaveAttribute('data-region', '별빛 해변');
   const beachBackground = await page.locator('#outdoor-world').evaluate(el => getComputedStyle(el).backgroundImage);
   expect(beachBackground).toContain('rgb(167, 229, 242)');
   const regionBackgrounds = new Set([beachBackground]);
-  for (const [icon, region] of [['🏔️','구름 산골'],['🌸','벚꽃 언덕'],['🌿','에메랄드 숲']]) {
+  for (const region of ['모래 사막','벚꽃 언덕','에메랄드 숲']) {
     await page.locator('[data-upgrade="farm"]').click();
-    await page.getByRole('button', {name:new RegExp(`${icon} ${region}`)}).click();
+    await page.locator(`[data-choice="${region}"]`).click();
     await expect(page.locator('#outdoor-world')).toHaveAttribute('data-region',region);
     regionBackgrounds.add(await page.locator('#outdoor-world').evaluate(el=>getComputedStyle(el).backgroundImage));
   }
   expect(regionBackgrounds.size).toBe(4);
   await expect(page.locator('#expansion-dialog')).toBeHidden();
   await page.locator('[data-upgrade="farm"]').click();
-  await page.getByRole('button', { name: /🥕 당근밭/ }).click();
-  await expect(page.locator('#farm-crops')).toHaveText('🥕');
+  await page.locator('[data-choice="당근밭"]').click();
+  await expect(page.locator('#farm-crops svg')).toHaveAttribute('aria-label','당근밭 농작물 밭 그림');
   await page.locator('[data-upgrade="farm"]').click();
-  await page.getByRole('button', { name: /🦙 알파카/ }).click();
-  await expect(page.locator('#farm-animal')).toHaveText('🦙');
-  await expect(page.locator('#farm-animal')).toBeVisible();
+  await page.locator('[data-choice="딸기밭"]').click();
+  await expect(page.locator('#farm-crops svg')).toHaveAttribute('aria-label','딸기밭 농작물 밭 그림');
+  for(const animal of ['알파카','양','염소','소','돼지','오리','닭']){await page.locator('[data-upgrade="farm"]').click();await page.locator(`[data-choice="${animal}"]`).click();await expect(page.locator('#farm-animal svg')).toHaveAttribute('aria-label',`${animal}가 있는 농장`);await expect(page.locator('#farm-animal')).toBeVisible()}
   await expect(page.locator('#outdoor-world')).toHaveAttribute('data-region', '에메랄드 숲');
   await page.locator('[data-upgrade="house"]').click();
   await expect(page.locator('.wood-plank-icon')).toBeVisible();
   await page.screenshot({ path: path.resolve(__dirname, '../../test-results/visual-house-expansion.png'), fullPage: true });
   for (const label of ['포근한 원목','침실 추가','강아지','고양이']) await expect(page.locator('#expansion-options')).toContainText(label);
+  await expect(page.locator('#expansion-options .pet-art')).toHaveCount(2);
+  await expect(page.locator('.assistant-caption')).toHaveText('모두의 AI 도우미');
   await page.locator('#expansion-dialog form button').click();
   await page.locator('[data-upgrade="house"]').click();
-  await page.getByRole('button', { name: /🐶 강아지/ }).click();
-  await expect(page.locator('#room-pet')).toContainText('🐶');
+  await page.locator('[data-choice="강아지"]').click();
+  await expect(page.locator('#room-pet svg[aria-label="강아지 그림"]')).toHaveCount(1);
   await page.locator('[data-upgrade="house"]').click();
-  await page.getByRole('button', { name: /🌸 벚꽃 파스텔/ }).click();
+  await page.locator('[data-choice="벚꽃 파스텔"]').click();
   await expect(page.locator('#house-interior')).toHaveAttribute('data-style', '벚꽃 파스텔');
   await page.locator('[data-upgrade="house"]').click();
-  await page.getByRole('button', { name: /📚 책방 추가/ }).click();
-  await expect(page.locator('#room-feature')).toContainText('작은 책방');
+  await page.locator('[data-choice="책방 추가"]').click();
   await expect(page.locator('#room-feature')).toContainText('작은 책방');
   await page.locator('[data-upgrade="house"]').click();
   await expect(page.locator('[data-choice="책방 추가"]')).toHaveClass(/selected/);
   await page.keyboard.press('Escape');
   await page.locator('[data-upgrade="house"]').click();
-  await page.getByRole('button', { name: /🐱 고양이/ }).click();
-  await expect(page.locator('#room-pet')).toContainText('🐶');
-  await expect(page.locator('#room-pet')).toContainText('🐱');
+  await page.locator('[data-choice="고양이"]').click();
+  await expect(page.locator('#room-pet svg[aria-label="강아지 그림"]')).toHaveCount(1);
+  await expect(page.locator('#room-pet svg[aria-label="고양이 그림"]')).toHaveCount(1);
   const images = await page.locator('img').evaluateAll(nodes => nodes.map(img => ({src: img.currentSrc, complete: img.complete, width: img.naturalWidth, height: img.naturalHeight})));
   expect(images.length).toBeGreaterThan(0);
   expect(images.every(image => image.complete && image.width > 0 && image.height > 0)).toBe(true);
