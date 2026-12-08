@@ -309,8 +309,18 @@ test('regular players cannot see admin settings and can walk into and out of the
   await expect(page.locator('#room-exit-door')).toBeInViewport();
   await expect(page.locator('#house-interior .room-bed')).toHaveCount(0);
   await expect(page.locator('#outdoor-world')).toBeHidden();
-  await page.keyboard.press('ArrowUp');
-  for(let step=0;step<7;step++)await page.keyboard.press('ArrowLeft');
+  await page.setViewportSize({width:390,height:844});
+  const exitSteps=await page.locator('#house-interior').evaluate(scene=>{
+    const frame=scene.querySelector('.room-exit-frame'),hero=scene.querySelector('#indoor-character');
+    const targetX=(frame.offsetLeft+frame.offsetWidth/2-hero.offsetWidth/2)/scene.clientWidth*100;
+    const targetY=(scene.clientHeight-frame.offsetTop-frame.offsetHeight/2-hero.offsetHeight/2)/scene.clientHeight*100;
+    return {horizontal:Math.round((47-targetX)/4),vertical:Math.round((targetY-15)/4)};
+  });
+  if(exitSteps.vertical>0)for(let step=0;step<exitSteps.vertical;step++)await page.keyboard.press('ArrowUp');
+  if(exitSteps.vertical<0)for(let step=0;step>exitSteps.vertical;step--)await page.keyboard.press('ArrowDown');
+  for(let step=1;step<exitSteps.horizontal;step++)await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#house-interior')).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
   await expect(page.locator('#house-interior')).toBeHidden();
   await expect(page.locator('#outdoor-world')).toBeVisible();
   await page.locator('#house-entry').click();
