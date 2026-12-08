@@ -14,7 +14,7 @@
 .room-table{position:absolute;right:22%;bottom:28%;font-size:58px;filter:drop-shadow(0 4px 0 #513522);z-index:2}
 .room-exit-frame{position:absolute;left:7%;bottom:20%;width:67px;height:117px;padding:7px;background:#d4a36c;border:5px solid #583a2d;box-shadow:0 5px 9px #311e1d66;z-index:3}
 .room-exit-door{width:100%;height:100%;padding:5px 2px;background:linear-gradient(90deg,#633c2b,#9a6340 48%,#75472f);border:4px solid #422d24;border-radius:3px 3px 0 0;color:#fff0ce;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
-.room-exit-door span{font-size:30px;line-height:1}.room-exit-door small{font-size:9px;font-weight:800;white-space:nowrap}
+.room-exit-door .door-glyph{position:relative;display:block;width:25px;height:37px;border:3px solid #4f3022;border-radius:3px 3px 0 0;background:linear-gradient(90deg,#8a5535,#bd8150 60%,#75452f);box-shadow:inset 3px 0 0 #d19a63}.room-exit-door .door-glyph:after{content:"";position:absolute;right:3px;top:17px;width:4px;height:4px;border-radius:50%;background:#f0ce79}.room-exit-door small{font-size:9px;font-weight:800;white-space:nowrap}
 .room-fireplace{position:absolute;right:9%;top:20%;width:142px;height:148px;background:#bc8a58;border:8px solid #583a2d;box-shadow:0 0 0 5px #d4a66e,0 9px 14px #311e1d66;z-index:1}.fireplace-mantle{position:absolute;left:-17px;right:-17px;top:-15px;height:15px;background:#d1a36d;border:4px solid #704932;border-radius:4px}.fireplace-opening{position:absolute;left:25px;right:25px;top:30px;bottom:0;background:#33221f;border:5px solid #784c34;overflow:hidden}.flame{position:absolute;bottom:13px;width:35px;height:56px;background:linear-gradient(#fff2a0 0%,#ffc33f 38%,#e65b24 100%);border-radius:55% 45% 45% 45%;transform:rotate(45deg);filter:drop-shadow(0 0 12px #ff9b34);animation:fire-dance .8s ease-in-out infinite alternate}.flame-a{left:14px}.flame-b{right:14px;bottom:9px;transform:rotate(45deg) scale(.72);animation-delay:.25s}.firewood{position:absolute;bottom:5px;left:7px;right:7px;height:10px;background:#65402c;border-radius:9px;transform:rotate(7deg);box-shadow:0 4px 0 #8d5732}
 @keyframes fire-dance{to{transform:rotate(38deg) scale(.88);filter:drop-shadow(0 0 17px #ffd15c)}}
 .room-tag{position:absolute;top:14px;right:16px;background:#fff8e3;padding:9px 13px;border-radius:10px;color:#675640;font-size:12px;font-weight:700}
@@ -30,10 +30,10 @@
 .house-interior .hero{z-index:3}
 .room-exit-frame{position:absolute;left:7%;bottom:7%;width:82px;height:112px;background:#68432f;border:7px solid #d2a36b;border-radius:8px 8px 0 0;box-shadow:inset 0 0 0 4px #8b5d3c;z-index:2;display:grid;place-items:center}
 .room-exit-door{width:100%;height:100%;border:0;border-radius:3px 3px 0 0;background:linear-gradient(90deg,#85553a,#a66e45 55%,#774a34);color:#fff4d5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;box-shadow:inset 5px 0 0 #69432f,inset -4px 0 0 #c18a58}
-.room-exit-door span{font-size:30px;line-height:1}
+.room-exit-door .door-glyph{position:relative;display:block;width:25px;height:37px;border:3px solid #4f3022;border-radius:3px 3px 0 0;background:linear-gradient(90deg,#8a5535,#bd8150 60%,#75452f);box-shadow:inset 3px 0 0 #d19a63}.room-exit-door .door-glyph:after{content:"";position:absolute;right:3px;top:17px;width:4px;height:4px;border-radius:50%;background:#f0ce79}
 .room-exit-door small{font-size:10px;font-weight:800}
 .room-exit-door:hover{filter:brightness(1.12)}
-@media(max-width:700px){.house-interior{height:330px;min-height:330px}.room-exit-frame{width:68px;height:94px;left:5%;bottom:7%}.room-exit-door span{font-size:26px}.room-tag{right:10px;top:10px}.room-window{left:13%;top:14%}.room-rug{width:40%;height:21%}}
+@media(max-width:700px){.house-interior{height:330px;min-height:330px}.room-exit-frame{width:68px;height:94px;left:5%;bottom:7%}.room-exit-door .door-glyph{width:22px;height:32px}.room-tag{right:10px;top:10px}.room-window{left:13%;top:14%}.room-rug{width:40%;height:21%}}
 
 .world[data-region="별빛 해변"]{background:linear-gradient(#a7e5f2 0 54%,#ffe1a6 54% 64%,#6dc5bc 64%)}
 .world[data-region="구름 산골"]{background:linear-gradient(#b9d9f4 0 52%,#d6e9d2 52% 65%,#85b98b 65%)}
@@ -52,3 +52,25 @@
 .farm-patch #farm-animal{font-size:27px;filter:drop-shadow(0 2px 1px #4567)}
 .room-pet{position:absolute;left:56%;bottom:20%;z-index:3;font-size:50px;filter:drop-shadow(0 3px 2px #4336);animation:assistant-bob 2.8s ease-in-out infinite}
 .settlement-item>span{display:flex;flex-direction:column;gap:4px}.settlement-math{font-size:11px;font-weight:400;color:#718174}
+
+/* Region and interior themes are drawn locally with CSS, so they do not depend on missing image URLs. */
+#outdoor-world[data-region="에메랄드 숲"]{background:linear-gradient(#a9d9e7 0 48%,#b7d69a 48% 69%,#82bd75 69%)}
+#outdoor-world[data-region="에메랄드 숲"] .mountain{background:#8ec0a0}
+#outdoor-world[data-region="별빛 해변"] .mountain{opacity:.38;filter:hue-rotate(25deg)}
+#outdoor-world[data-region="별빛 해변"] .tree{filter:grayscale(.25) sepia(.35);opacity:.78}
+#outdoor-world[data-region="구름 산골"] .mountain{background:#d1dfdd;filter:drop-shadow(0 9px 0 #8caeb0)}
+#outdoor-world[data-region="구름 산골"] .tree{filter:saturate(.55)}
+#outdoor-world[data-region="벚꽃 언덕"] .mountain{background:#e9b5c8}
+#outdoor-world[data-region="벚꽃 언덕"] .tree{filter:hue-rotate(275deg) saturate(.9)}
+.house-interior[data-style="포근한 원목"]{background-image:repeating-linear-gradient(0deg,transparent 0 44px,#5b382d55 45px,#d49b6255 48px),linear-gradient(180deg,#b47c50 0%,#8a5637 64%,#69422f 65%,#b78252 66%,#815638 100%);box-shadow:inset 0 0 0 12px #573727,inset 0 0 0 17px #bd8b5b}
+.admin-tabs{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 16px}
+.admin-tabs button{border:1px solid #dce6da;background:#fff;color:#637468;padding:10px 13px;border-radius:10px;font-weight:700}
+.admin-tabs button.active{background:var(--green);border-color:var(--green);color:#fff}
+.admin-list{margin-top:14px}
+.admin-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 0;border-top:1px solid #eef1eb;font-size:13px}
+.admin-row span{min-width:0;overflow-wrap:anywhere}
+.admin-row small{display:block;color:var(--muted);font-size:11px;margin-top:4px}
+.admin-panel[hidden]{display:none}
+@media(max-width:700px){.admin-tabs{display:grid;grid-template-columns:1fr 1fr}.admin-tabs button{font-size:12px;padding:9px 6px}.admin-row{align-items:flex-start}}
+.wood-plank-icon{width:44px;height:38px;display:flex;flex-direction:column;gap:3px;justify-content:center;padding:3px;border:2px solid #815333;border-radius:7px;background:linear-gradient(135deg,#e9c48a,#b77b45);box-shadow:inset 0 0 0 2px #f5dda9}
+.wood-plank-icon i{height:7px;border-radius:4px;background:linear-gradient(90deg,#8c5734,#d39a5e 45%,#9a6039);box-shadow:0 1px 0 #69452f}

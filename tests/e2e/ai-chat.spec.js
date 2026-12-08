@@ -224,6 +224,8 @@ test('farm and house expansion menus offer the requested choices and render imag
   await page.getByRole('button', { name: /🦙 알파카/ }).click();
   await expect(page.locator('#farm-animal')).toHaveText('🦙');
   await page.locator('[data-upgrade="house"]').click();
+  await expect(page.locator('.wood-plank-icon')).toBeVisible();
+  await page.screenshot({ path: path.resolve(__dirname, '../../test-results/visual-house-expansion.png'), fullPage: true });
   for (const label of ['포근한 원목','침실 추가','강아지','고양이']) await expect(page.locator('#expansion-options')).toContainText(label);
   await page.locator('#expansion-dialog form button').click();
   await page.locator('[data-upgrade="house"]').click();
@@ -268,12 +270,16 @@ test('regular players cannot see admin settings and can walk into and out of the
   expect((await page.locator('#house-interior').boundingBox()).height).toBeGreaterThanOrEqual(350);
   await expect(page.locator('#house-interior .room-table')).toHaveCount(1);
   await expect(page.locator('#house-interior .room-fireplace')).toBeVisible();
+  await page.screenshot({ path: path.resolve(__dirname, '../../test-results/visual-interior-wood.png'), fullPage: true });
   await expect(page.locator('#room-exit-door')).toBeVisible();
   await expect(page.locator('#room-exit-door')).toBeInViewport();
   await expect(page.locator('#house-interior .room-bed')).toHaveCount(0);
   await expect(page.locator('#outdoor-world')).toBeHidden();
   await page.keyboard.press('ArrowUp');
   await page.locator('#room-exit-door').click();
+  await expect(page.locator('#house-interior')).toBeHidden();
+  await expect(page.locator('#outdoor-world')).toBeVisible();
+  for (const key of ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']) await page.keyboard.press(key);
   await expect(page.locator('#house-interior')).toBeHidden();
   await expect(page.locator('#outdoor-world')).toBeVisible();
 });
@@ -287,4 +293,31 @@ test('signup offers horizontal character cards for gender selection', async ({ p
   await expect(page.locator('input[name="gender"][value="male"]')).toBeChecked();
   const writingMode = await page.locator('.gender-choice').first().evaluate(el => getComputedStyle(el).writingMode);
   expect(writingMode).toBe('horizontal-tb');
+});
+
+
+test('admin-prefixed signup asks first and submits a pending request only after yes', async ({ page }) => {
+  await expect(page.locator('#game-shell')).toBeVisible();
+  await page.locator('#game-shell').evaluate(el => { el.hidden = true; });
+  await page.locator('#auth-panel').evaluate(el => { el.hidden = false; });
+  await page.locator('input[name="username"]').fill('admin-new');
+  await page.locator('input[name="pin"]').fill('12345');
+  await page.locator('input[name="name"]').fill('관리자 신청자');
+  await page.locator('.gender-choice').first().click();
+  await page.locator('#auth-form button[type="submit"]').click();
+  await expect(page.locator('#admin-signup-dialog')).toBeVisible();
+  await page.locator('#admin-signup-dialog [data-answer="no"]').click();
+  await expect(page.locator('#admin-signup-dialog')).toBeHidden();
+  await page.evaluate(() => {
+    const oldFetch = window.fetch;
+    window.__authRequest = null;
+    window.fetch = async (url, options = {}) => {
+      if (url === '/api/signup') { window.__authRequest = JSON.parse(options.body); return new Response(JSON.stringify({ok:true,request_pending:true}), {status:200}); }
+      return oldFetch(url, options);
+    };
+  });
+  await page.locator('#auth-form button[type="submit"]').click();
+  await page.locator('#admin-signup-dialog [data-answer="yes"]').click();
+  await expect.poll(() => page.evaluate(() => window.__authRequest?.request_admin)).toBe(true);
+  await expect(page.locator('#game-shell')).toBeHidden();
 });

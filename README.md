@@ -21,11 +21,7 @@ python3 server.py
 
 기존 Supabase 프로젝트에 지역·인테리어 선택을 저장하려면 최신 `supabase_schema.sql`을 실행하세요. `farm_choices`, `house_choices` JSONB 열을 추가합니다.
 
-게임 편집기는 `role='admin'`인 계정에만 표시되고 서버 API도 관리자 권한을 검사합니다. 관리자로 지정할 계정은 SQL Editor에서 직접 승격하세요.
-
-```sql
-UPDATE public.users SET role = 'admin' WHERE username = 'your_username';
-```
+관리자 페이지는 `role='admin'`인 계정에만 표시되고 서버 API도 권한을 검사합니다. 최초 운영 관리자 아이디는 `admin1`입니다. 새 설치 또는 기존 DB에 최신 [`supabase_schema.sql`](supabase_schema.sql)을 실행하면 `admin1` 계정이 관리자 역할로 지정됩니다. `admin`으로 시작하는 아이디는 가입 중 신청 동의를 받아야 신청서로 등록되며, `admin1`이 관리자 페이지의 **관리자 계정 신청 목록**에서 승인한 뒤에만 관리자 계정이 만들어집니다. 관리자 페이지는 접속 IP와 브라우저 세션 정보도 기록합니다. 최근 15분 동안 활동한 세션을 현재 접속자로 보여줍니다.
 
 비밀번호 번호는 요청한 5자리 형식으로 PBKDF2 해시 저장됩니다. PIN 해시는 계정마다 무작위 salt를 사용해 PBKDF2로 계산합니다. PIN 길이가 짧으므로 서비스는 HTTPS와 로그인 시도 제한이 적용되는 신뢰할 수 있는 환경에서 운영하세요. 세션 쿠키는 HttpOnly로 발급하며 원문 토큰은 DB에 저장하지 않습니다.
 
@@ -62,3 +58,14 @@ E2E_LIVE_GROQ=1 npm run test:groq-live
 ```
 
 운영 요청·응답 상태, Groq/tool-call 단계와 실패 원인은 `logs/application.jsonl`에 기록됩니다. E2E 결과는 `logs/playwright-results.json`, Groq smoke 결과는 `logs/groq-playwright-results.json`, 브라우저 오류는 `logs/browser-e2e.jsonl`에 남고 실패한 실행에는 trace·스크린샷·동영상이 `test-results/`에 저장됩니다. 인증 키와 요청 본문은 로그에 기록하지 않습니다.
+
+
+## 직접 수정하고 재배포하기
+
+이 저장소의 `render.yaml`은 Render 웹 서비스를 정의합니다. 배포할 때는 먼저 Supabase SQL Editor에서 최신 [`supabase_schema.sql`](supabase_schema.sql)을 실행한 뒤 변경 사항을 배포 브랜치(`main`)에 push하세요. Render 자동 배포가 시작되고 `/healthz`가 `200`을 반환하는지 확인합니다.
+
+1. Supabase SQL Editor에서 최신 [`supabase_schema.sql`](supabase_schema.sql)을 실행합니다. 기존 서비스 DB에도 그대로 다시 실행할 수 있고, 새 관리자 신청 테이블과 세션 메타데이터 컬럼이 추가됩니다.
+2. 저장소를 GitHub에 올리고 Render에서 **New → Blueprint**로 저장소를 연결합니다. 기존 서비스가 있다면 해당 서비스의 저장소와 `render.yaml` 설정을 확인하세요.
+3. Render 환경 변수 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GROQ_API_KEY`를 설정합니다. 서비스 키는 브라우저 코드나 공개 저장소에 넣지 마세요.
+4. 변경 사항을 저장소의 배포 브랜치(`main`)에 push하면 Render 자동 배포가 시작됩니다. 수동 배포는 Render 대시보드에서 **Manual Deploy → Deploy latest commit**을 선택하면 됩니다. `/healthz`가 `200`을 반환하는지 확인합니다.
+5. 다음 수정부터는 이 저장소에서 파일을 편집하고 로컬 검증 후 같은 브랜치에 push하면 됩니다. 로컬 실행은 `python3 server.py`, 브라우저·회귀 검증은 `npm run test:e2e` 및 `python3 -m unittest discover -s tests`입니다.

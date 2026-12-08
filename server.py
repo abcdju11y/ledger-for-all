@@ -415,12 +415,21 @@ def db(table, method='GET', query=None, payload=None, prefer='return=representat
         raw=r.read(); return json.loads(raw) if raw else []
 
 def hashed_pin(pin,salt): return hashlib.pbkdf2_hmac('sha256',pin.encode(),bytes.fromhex(salt),240000).hex()
+def client_ip(handler):
+    forwarded=handler.headers.get('X-Forwarded-For','').split(',')[-1].strip()
+    candidate=forwarded or handler.client_address[0]
+    try:return str(ipaddress.ip_address(candidate))
+    except ValueError:return str(handler.client_address[0])
+
 def session_user(handler):
     cookie=handler.headers.get('Cookie','')
     token=next((x.strip().split('=',1)[1] for x in cookie.split(';') if x.strip().startswith('pocket_session=')),None)
     if not token: return None
-    rows=db('sessions',query={'token_hash':'eq.'+hashlib.sha256(token.encode()).hexdigest(),'select':'user_id','limit':'1'})
+    token_hash=hashlib.sha256(token.encode()).hexdigest()
+    rows=db('sessions',query={'token_hash':'eq.'+token_hash,'select':'user_id','limit':'1'})
     if not rows:return None
+    try:db('sessions','PATCH',{'token_hash':'eq.'+token_hash},{'last_seen_at':datetime.now(ZoneInfo('UTC')).isoformat(),'ip_address':client_ip(handler),'user_agent':handler.headers.get('User-Agent','')[:500]},prefer='return=minimal')
+    except Exception:pass
     users=db('users',query={'id':'eq.'+str(rows[0]['user_id']),'select':'*','limit':'1'})
     return users[0] if users else None
 
@@ -464,6 +473,26 @@ class Handler(SimpleHTTPRequestHandler):
    except Exception as e:
     log_event('budget.load_failed',error=str(e)[:300])
     return self.respond({'error':'공식 통계를 불러오지 못했어요.'},503)
+  if path=='/api/admin-data':
+   try:
+    u=self.auth_required()
+    if not u:return
+    if not is_admin(u):return self.respond({'error':'관리자만 사용할 수 있습니다.'},403)
+    requests=db('admin_requests',query={'status':'eq.pending','select':'id,username,profile_json,requested_at','order':'requested_at.asc','limit':'100'})
+    users=db('users',query={'select':'id,username,name,role,country,age_group,gender,occupation,currency,created_at','order':'created_at.desc','limit':'500'})
+    sessions=db('sessions',query={'select':'user_id,created_at,last_seen_at,ip_address,user_agent','order':'last_seen_at.desc','limit':'500'})
+    cutoff=datetime.now(ZoneInfo('UTC'))-timedelta(minutes=15)
+    online=[]
+    for row in sessions:
+     try:
+      seen=datetime.fromisoformat(str(row.get('last_seen_at') or row.get('created_at')).replace('Z','+00:00'))
+      if seen<cutoff:continue
+     except (ValueError,TypeError):continue
+     owner=next((x for x in users if str(x['id'])==str(row['user_id'])),None)
+     if owner:online.append({**row,'username':owner['username'],'name':owner.get('name','')})
+    return self.respond({'requests':requests,'users':users,'sessions':online})
+   except Exception as e:
+    log_event('admin.data_failed',error=str(e)[:300]);return self.respond({'error':'관리자 정보를 불러오지 못했어요.'},503)
   if path=='/api/state':
    try:
     u=self.auth_required()
@@ -524,13 +553,20 @@ class Handler(SimpleHTTPRequestHandler):
     if path.endswith('signup'):
      if rows:return self.respond({'error':'이미 사용 중인 아이디입니다.'},409)
      if d.get('gender') not in ('female','male'):return self.respond({'error':'성별을 선택해 주세요.'},400)
-     salt=secrets.token_hex(16)
-     u=db('users','POST',payload={'username':username,'pin_salt':salt,'pin_hash':hashed_pin(pin,salt),'gender':d['gender'],'name':str(d.get('name','')).strip()[:40],'country':str(d.get('country','KR'))[:2],'age_group':str(d.get('age_group','30-44'))[:10],'occupation':str(d.get('occupation',''))[:40],'currency':str(d.get('currency','KRW'))[:3],'xp':0,'points':0,'farm_level':1,'house_level':1})[0]
+     profile={'gender':d['gender'],'name':str(d.get('name','')).strip()[:40],'country':str(d.get('country','KR'))[:2],'age_group':str(d.get('age_group','30-44'))[:10],'occupation':str(d.get('occupation',''))[:40],'currency':str(d.get('currency','KRW'))[:3]}
+     salt=secrets.token_hex(16);pin_hash=hashed_pin(pin,salt)
+     if username.startswith('admin'):
+      if d.get('request_admin') is not True:return self.respond({'error':'인가된 관리자만 admin으로 시작하는 아이디를 만들 수 있습니다. 관리자 계정을 신청해 주세요.'},403)
+      existing_request=db('admin_requests',query={'username':'eq.'+username,'status':'eq.pending','select':'id','limit':'1'})
+      if existing_request:return self.respond({'error':'이미 관리자 계정 신청이 접수되어 있습니다.'},409)
+      db('admin_requests','POST',payload={'username':username,'pin_hash':pin_hash,'pin_salt':salt,'profile_json':profile,'status':'pending'})
+      return self.respond({'ok':True,'request_pending':True})
+     u=db('users','POST',payload={'username':username,'pin_salt':salt,'pin_hash':pin_hash,**profile,'xp':0,'points':0,'farm_level':1,'house_level':1})[0]
      db('game_settings','POST',payload={'user_id':u['id'],'config_json':DEFAULT_CONFIG})
     else:
      if not rows or not hmac.compare_digest(rows[0]['pin_hash'],hashed_pin(pin,rows[0]['pin_salt'])):return self.respond({'error':'아이디 또는 비밀번호 번호가 올바르지 않습니다.'},401)
      u=rows[0]
-    token=secrets.token_urlsafe(32);db('sessions','POST',payload={'user_id':u['id'],'token_hash':hashlib.sha256(token.encode()).hexdigest()})
+    token=secrets.token_urlsafe(32);db('sessions','POST',payload={'user_id':u['id'],'token_hash':hashlib.sha256(token.encode()).hexdigest(),'ip_address':client_ip(self),'user_agent':self.headers.get('User-Agent','')[:500],'last_seen_at':datetime.now(ZoneInfo('UTC')).isoformat()})
     return self.respond({'ok':True},200,{'Set-Cookie':f'pocket_session={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000'})
    if path=='/api/logout':
     u=session_user(self)
@@ -538,6 +574,20 @@ class Handler(SimpleHTTPRequestHandler):
      token=next((x.strip().split('=',1)[1] for x in self.headers.get('Cookie','').split(';') if x.strip().startswith('pocket_session=')), '')
      db('sessions','DELETE',query={'token_hash':'eq.'+hashlib.sha256(token.encode()).hexdigest()},prefer='return=minimal')
     return self.respond({'ok':True},headers={'Set-Cookie':'pocket_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'})
+   if path=='/api/admin-requests/approve':
+    u=self.auth_required()
+    if not u:return
+    if not is_admin(u):return self.respond({'error':'관리자만 사용할 수 있습니다.'},403)
+    request_id=str(int(d.get('request_id',0)))
+    pending=db('admin_requests',query={'id':'eq.'+request_id,'status':'eq.pending','select':'*','limit':'1'})
+    if not pending:return self.respond({'error':'대기 중인 신청을 찾을 수 없습니다.'},404)
+    request=pending[0];profile=request.get('profile_json') or {}
+    exists=db('users',query={'username':'eq.'+request['username'],'select':'id','limit':'1'})
+    if exists:return self.respond({'error':'이미 사용 중인 아이디입니다.'},409)
+    created=db('users','POST',payload={'username':request['username'],'pin_hash':request['pin_hash'],'pin_salt':request['pin_salt'],'role':'admin',**profile,'xp':0,'points':0,'farm_level':1,'house_level':1})[0]
+    db('game_settings','POST',payload={'user_id':created['id'],'config_json':DEFAULT_CONFIG})
+    db('admin_requests','PATCH',{'id':'eq.'+request_id},{'status':'approved','reviewed_at':datetime.now(ZoneInfo('UTC')).isoformat(),'reviewed_by':u['id']},prefer='return=minimal')
+    return self.respond({'ok':True})
    u=self.auth_required()
    if not u:return
    uid=str(u['id']);settings=db('game_settings',query={'user_id':'eq.'+uid,'select':'*','limit':'1'})[0]
